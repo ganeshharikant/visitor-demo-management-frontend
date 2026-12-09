@@ -1,3 +1,5 @@
-import VDMS from '../components/VDMS';
 import '../styles/globals.css';
-export default function App(){ return <VDMS/>; }
+
+export default function App({ Component, pageProps }) {
+  return <Component {...pageProps} />;
+}
