@@ -1,84 +1,77 @@
 import { useEffect, useState } from 'react';
-import { vdmsApi } from '../services/api';
-import ImageField from './ImageField';
-import { Field, Glyph, PageTitle } from './Layout';
+import { DEFAULT_PRESENTERS } from '../../constants/vdms';
+import { useNotice } from '../../context/NotificationContext';
+import { vdmsApi } from '../../services/api';
+import ImageField from '../common/ImageField';
+import { Field, Glyph } from '../common/Layout';
 
-function FeedbackForm({ setNotice, onCreated }) {
-  const [customers, setCustomers] = useState([]);
-  const [presenters, setPresenters] = useState([]);
-  const [questions, setQuestions] = useState([]);
+export default function FeedbackForm({ questions, onCreated }) {
+  const { setNotice } = useNotice();
+  const [visitors, setVisitors] = useState([]);
   const [selected, setSelected] = useState('');
   const [presenter, setPresenter] = useState('');
   const [image, setImage] = useState(null);
   const [busy, setBusy] = useState(false);
-  const [newPresenter, setNewPresenter] = useState('');
 
   useEffect(() => {
-    Promise.all([
-      vdmsApi.listCustomers(),
-      vdmsApi.listPresenters(),
-      vdmsApi.listQuestions(),
-    ])
-      .then(([c, p, q]) => {
-        setCustomers(c);
-        setPresenters(p);
-        setQuestions(q);
-      })
+    vdmsApi
+      .listFeedbackVisitors()
+      .then(setVisitors)
       .catch((err) =>
         setNotice({
           type: 'error',
-          title: 'Could not load feedback setup',
+          title: 'Could not load visitors',
           message: err.message,
         })
       );
   }, [setNotice]);
 
-  const customer = customers.find((x) => String(x.id) === selected);
-
-  async function handleAddPresenter() {
-    if (!newPresenter.trim()) return;
-    try {
-      const created = await vdmsApi.addPresenter(newPresenter.trim());
-      setPresenters((prev) => [...prev, created]);
-      setPresenter(String(created.id));
-      setNewPresenter('');
-    } catch (err) {
-      setNotice({
-        type: 'error',
-        title: 'Could not add presenter',
-        message: err.message,
-      });
-    }
-  }
+  const visitor = visitors.find((x) => String(x.id) === selected);
 
   async function handleSubmit(e) {
     e.preventDefault();
     const formElement = e.currentTarget;
     const form = new FormData(formElement);
-    const answers = {};
-    questions.forEach((q) => {
-      answers[q.id] = form.get(`q_${q.id}`) || '';
+    if (!image) {
+      setNotice({
+        type: 'error',
+        title: 'Demonstration photo required',
+        message: 'Attach one photo after confirming attendees are comfortable with it.',
+      });
+      return;
+    }
+
+    const answers = questions.map((q) => {
+      const answer = String(form.get(`q_${q.id}`) || '');
+      const followUp = q.follow_up_prompt
+        ? String(form.get(`q_${q.id}_followup`) || '')
+        : '';
+      return {
+        id: q.id,
+        prompt: q.prompt,
+        answer: followUp ? `${answer} — ${followUp}` : answer,
+      };
     });
 
     setBusy(true);
     try {
-      const result = await vdmsApi.createFeedback({
+      await vdmsApi.createFeedback({
         visitor_id: Number(selected),
-        presenter_id: Number(presenter),
+        presenter_name: presenter,
         demo_status: form.get('demo_status'),
         notes: form.get('notes') || '',
         answers,
-      });
-
-      if (image) {
-        await vdmsApi.uploadFeedbackImage(result.id, image);
-      }
+      }, image);
 
       setNotice({
         type: 'success',
         title: 'Feedback recorded',
         message: 'The demo feedback is now saved in your feedback records.',
       });
+      if (form.get('demo_status') === 'given') {
+        const savedVisitorId = Number(selected);
+        setVisitors((current) => current.filter((item) => item.id !== savedVisitorId));
+      }
       formElement.reset();
       setSelected('');
       setPresenter('');
@@ -102,29 +95,36 @@ function FeedbackForm({ setNotice, onCreated }) {
           <span className="section-index">01</span>
           <div>
             <h2>Demo Details</h2>
-            <p>Select a registered visitor, presenter, and record the outcome.</p>
           </div>
         </div>
       </div>
 
       <div className="field-grid">
-        <Field label="Customer" required>
+        <Field label="Visitor" required>
           <select value={selected} onChange={(e) => setSelected(e.target.value)} required>
-            <option value="">Select a registered customer</option>
-            {customers.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.customer_name} · {c.company_name}
+            <option value="">Select a registered visitor</option>
+            {visitors.map((v) => (
+              <option key={v.id} value={v.id}>
+                {v.customer_name} · {v.company_name}
               </option>
             ))}
           </select>
         </Field>
 
+        <Field label="Customer Name">
+          <input readOnly value={visitor?.customer_name || ''} placeholder="Auto-filled from visitor record" />
+        </Field>
+
+        <Field label="Company Name">
+          <input readOnly value={visitor?.company_name || ''} placeholder="Auto-filled from visitor record" />
+        </Field>
+
         <Field label="Demo Presenter" required>
           <select value={presenter} onChange={(e) => setPresenter(e.target.value)} required>
             <option value="">Select a team member</option>
-            {presenters.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
+            {DEFAULT_PRESENTERS.map((name) => (
+              <option key={name} value={name}>
+                {name}
               </option>
             ))}
           </select>
@@ -133,7 +133,7 @@ function FeedbackForm({ setNotice, onCreated }) {
         <Field label="Phone Number">
           <input
             readOnly
-            value={customer?.phone || ''}
+            value={visitor?.phone || ''}
             placeholder="Auto-filled from visitor record"
           />
         </Field>
@@ -141,9 +141,13 @@ function FeedbackForm({ setNotice, onCreated }) {
         <Field label="Email Address">
           <input
             readOnly
-            value={customer?.email || ''}
+            value={visitor?.email || ''}
             placeholder="Auto-filled from visitor record"
           />
+        </Field>
+
+        <Field label="Demo Date">
+          <input readOnly value={visitor ? new Date().toLocaleDateString() : ''} placeholder="Auto-filled for today" />
         </Field>
 
         <Field label="Demo Outcome" required>
@@ -152,20 +156,6 @@ function FeedbackForm({ setNotice, onCreated }) {
             <option value="not_given">Demo not given</option>
           </select>
         </Field>
-
-        <div className="field presenter-add">
-          <label>Add a Presenter</label>
-          <div className="inline-add">
-            <input
-              value={newPresenter}
-              onChange={(e) => setNewPresenter(e.target.value)}
-              placeholder="Team member name"
-            />
-            <button type="button" className="button secondary" onClick={handleAddPresenter}>
-              <Glyph name="plus" size={15} /> Add
-            </button>
-          </div>
-        </div>
       </div>
 
       <div className="section-heading question-heading">
@@ -191,7 +181,7 @@ function FeedbackForm({ setNotice, onCreated }) {
               {q.prompt.toLowerCase().includes('configure') && (
                 <small className="pending-tag">PROMPT PLACEHOLDER</small>
               )}
-              {q.input_type === 'choice' ? (
+              {q.input_type === 'choice' || q.input_type === 'choice_with_followup' ? (
                 <select name={`q_${q.id}`} required={q.required} defaultValue="">
                   <option value="">Choose an answer</option>
                   {q.options
@@ -217,6 +207,15 @@ function FeedbackForm({ setNotice, onCreated }) {
                   required={q.required}
                 />
               )}
+              {q.follow_up_prompt && (
+                <textarea
+                  name={`q_${q.id}_followup`}
+                  rows="2"
+                  placeholder={q.follow_up_prompt}
+                  required={q.follow_up_required}
+                  aria-label={q.follow_up_prompt}
+                />
+              )}
             </div>
           </div>
         ))}
@@ -227,7 +226,7 @@ function FeedbackForm({ setNotice, onCreated }) {
           <span className="section-index">03</span>
           <div>
             <h2>Notes &amp; Supporting Image</h2>
-            <p>Add presenter observations or a photo from the demo session.</p>
+            <p>Attach one demonstration photo. Ask attendees before taking or using the photo.</p>
           </div>
         </div>
       </div>
@@ -246,11 +245,10 @@ function FeedbackForm({ setNotice, onCreated }) {
       </div>
 
       <div className="supporting-upload">
-        <ImageField file={image} setFile={setImage} label="Supporting image" />
+        <ImageField file={image} setFile={setImage} label="Demonstration photo · required" />
       </div>
 
       <div className="form-footer">
-        <span>Answers are linked to the selected visitor record.</span>
         <button
           type="submit"
           className="button primary"
@@ -261,21 +259,5 @@ function FeedbackForm({ setNotice, onCreated }) {
         </button>
       </div>
     </form>
-  );
-}
-
-export default function FeedbackEntry({ setNotice, onCreated }) {
-  return (
-    <div className="page-wrap">
-      <div className="breadcrumbs">
-        Workspace <span>/</span> Demos <span>/</span> <strong>Feedback Form</strong>
-      </div>
-      <PageTitle
-        eyebrow="Demo Follow-up"
-        title="Record Demo Feedback"
-        description="Log demonstration outcomes, presenter notes, and customer responses."
-      />
-      <FeedbackForm setNotice={setNotice} onCreated={onCreated} />
-    </div>
   );
 }

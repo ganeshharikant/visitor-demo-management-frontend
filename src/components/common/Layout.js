@@ -1,7 +1,13 @@
+import { useEffect, useState } from 'react';
 import Head from 'next/head';
-import { NAV_ITEMS } from '../constants/vdms';
+import Link from 'next/link';
+import { useRouter } from 'next/router';
+import { NAV_ITEMS } from '../../constants/vdms';
+import { useNotice } from '../../context/NotificationContext';
 
 const ICON_PATHS = {
+  menu: ['M4 6h16', 'M4 12h16', 'M4 18h16'],
+  download: ['M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4', 'M7 10l5 5 5-5', 'M12 15V3'],
   grid: ['M4 4h6v6H4z', 'M14 4h6v6h-6z', 'M4 14h6v6H4z', 'M14 14h6v6h-6z'],
   users: [
     'M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2',
@@ -12,6 +18,8 @@ const ICON_PATHS = {
   plus: ['M12 5v14', 'M5 12h14'],
   arrow: ['M5 12h14', 'M12 5l7 7-7 7'],
   search: ['M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16', 'M21 21l-4.35-4.35'],
+  eye: ['M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7', 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6'],
+  edit: ['M12 20h9', 'M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4Z'],
   image: [
     'M4 4h16v16H4z',
     'M8.5 10a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3',
@@ -60,13 +68,14 @@ export function Field({ label, required, children }) {
   );
 }
 
-export function PageTitle({ eyebrow, title, description, action }) {
+export function PageTitle({ eyebrow, title, subheading, description, action }) {
   return (
     <div className="page-title">
       <div>
-        <div className="eyebrow">{eyebrow}</div>
+        {eyebrow && <div className="eyebrow">{eyebrow}</div>}
         <h1>{title}</h1>
-        <p>{description}</p>
+        {subheading && <div className="page-title-subheading">{subheading}</div>}
+        {description && <p>{description}</p>}
       </div>
       {action}
     </div>
@@ -79,7 +88,7 @@ export function StatCard({ label, value, detail, icon, color }) {
       <div className="stat-copy">
         <span>{label}</span>
         <strong>{value}</strong>
-        <small>{detail}</small>
+        {detail && <small>{detail}</small>}
       </div>
       <div className={`stat-icon ${color}`}>
         <Glyph name={icon} />
@@ -88,8 +97,10 @@ export function StatCard({ label, value, detail, icon, color }) {
   );
 }
 
-export function Notice({ notice, onClose }) {
+export function Notice() {
+  const { notice, clearNotice } = useNotice();
   if (!notice) return null;
+
   return (
     <div className={`notice ${notice.type}`} role="status">
       <span className="notice-badge">{notice.type === 'error' ? '!' : '✓'}</span>
@@ -97,14 +108,19 @@ export function Notice({ notice, onClose }) {
         <strong>{notice.title}</strong>
         <p>{notice.message}</p>
       </div>
-      <button type="button" className="notice-close" onClick={onClose} aria-label="Dismiss notification">
+      <button
+        type="button"
+        className="notice-close"
+        onClick={clearNotice}
+        aria-label="Dismiss notification"
+      >
         ×
       </button>
     </div>
   );
 }
 
-export function Dialog({ title, onClose, children }) {
+export function Dialog({ title, onClose, wide = false, children }) {
   return (
     <div
       className="modal-backdrop"
@@ -112,7 +128,12 @@ export function Dialog({ title, onClose, children }) {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="modal" role="dialog" aria-modal="true" aria-label={title}>
+      <div
+        className={`modal ${wide ? 'modal-wide' : ''}`}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+      >
         <div className="modal-head">
           <div>
             <span className="eyebrow">Record Details</span>
@@ -128,13 +149,22 @@ export function Dialog({ title, onClose, children }) {
   );
 }
 
-export function Shell({ page, children }) {
-  const activeNav = NAV_ITEMS.find((item) => item.key === page);
+export function Shell({ children }) {
+  const router = useRouter();
+  const [drawerOpen, setDrawerOpen] = useState(false);
+
+  useEffect(() => {
+    setDrawerOpen(false);
+  }, [router.pathname]);
 
   return (
     <>
       <Head>
-        <title>P3 · Visitor &amp; Demo Management</title>
+        <title>Pthree · Visitor &amp; Demo Management</title>
+        <link rel="icon" href="/logo.jpeg" />
+        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+        <meta name="theme-color" content="#0f172a" />
+        <meta name="mobile-web-app-capable" content="yes" />
         <meta
           name="description"
           content="Visitor registration, directory, and product demonstration feedback management."
@@ -142,69 +172,64 @@ export function Shell({ page, children }) {
       </Head>
 
       <div className="app-shell">
-        <aside className="sidebar">
-          <div className="brand">
-            <div className="brand-mark">
-              V<span>D</span>
-            </div>
-            <div>
-              <strong>P3</strong>
-              <small>VISITOR &amp; DEMO PORTAL</small>
-            </div>
-          </div>
+        {drawerOpen && (
+          <div
+            className="sidebar-backdrop"
+            onClick={() => setDrawerOpen(false)}
+            aria-hidden="true"
+          />
+        )}
 
-          <div className="workspace-switch">
-            <div className="workspace-icon">P3</div>
-            <div>
-              <strong>Pthree Workspace</strong>
-              <small>MySQL Local</small>
+        <aside className={`sidebar ${drawerOpen ? 'open' : ''}`}>
+          <div className="sidebar-head-row">
+            <div className="brand">
+              <div className="brand-mark">
+                <img src="/logo.jpeg" alt="Pthree Logo" />
+              </div>
+              <div>
+                <strong>Pthree</strong>
+              </div>
             </div>
+            <button
+              type="button"
+              className="icon-button mobile-close-btn"
+              onClick={() => setDrawerOpen(false)}
+              aria-label="Close navigation menu"
+            >
+              <Glyph name="close" size={16} />
+            </button>
           </div>
 
           <div className="nav-label">Navigation</div>
           <nav>
             {NAV_ITEMS.map((item) => (
-              <a
-                key={item.key}
-                href={`/?page=${item.key}`}
-                className={page === item.key ? 'active' : ''}
+              <Link
+                key={item.href}
+                href={item.href}
+                title={item.label}
+                className={router.pathname === item.href ? 'active' : ''}
               >
                 <Glyph name={item.icon} />
                 <span>{item.label}</span>
-              </a>
+              </Link>
             ))}
           </nav>
-
-          <div className="sidebar-bottom">
-            <div className="setup-note">
-              <div className="setup-top">
-                <span className="setup-icon">
-                  <Glyph name="spark" size={14} />
-                </span>
-                <span>Demo Readiness</span>
-              </div>
-              <strong>Manage presenters &amp; questions</strong>
-              <p>Keep your presenter list and 10 feedback prompts updated before demos.</p>
-              <a href="/?page=feedback">
-                Open Demo Feedback <span>→</span>
-              </a>
-            </div>
-          </div>
         </aside>
 
         <main className="main-area">
           <header className="topbar">
-            <div className="crumb">
-              <span>Workspace</span>
-              <b>/</b>
-              <strong>{activeNav?.label || 'Visitor Registration'}</strong>
-            </div>
-            <div className="top-actions">
-              <span className="local-chip">
-                <i /> Local MySQL Connected
-              </span>
+            <div className="topbar-left">
+              <button
+                type="button"
+                className="icon-button mobile-menu-btn"
+                onClick={() => setDrawerOpen(true)}
+                aria-label="Open navigation menu"
+              >
+                <Glyph name="menu" size={18} />
+              </button>
             </div>
           </header>
+          <Notice />
           {children}
         </main>
       </div>

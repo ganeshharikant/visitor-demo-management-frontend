@@ -1,17 +1,45 @@
-import { useState } from 'react';
-import { INDUSTRIES } from '../constants/vdms';
-import { vdmsApi } from '../services/api';
-import ImageField from './ImageField';
-import { Field, Glyph, PageTitle } from './Layout';
+import { useCallback, useEffect, useState } from 'react';
+import { DEFAULT_INDUSTRIES } from '../../constants/vdms';
+import { useNotice } from '../../context/NotificationContext';
+import { vdmsApi } from '../../services/api';
+import ImageField from '../common/ImageField';
+import { Field, Glyph } from '../common/Layout';
 
-function VisitorForm({ setNotice, onCreated }) {
+export default function VisitorForm({ demo, setDemo, onCreated }) {
+  const { setNotice } = useNotice();
+  const [industries, setIndustries] = useState(DEFAULT_INDUSTRIES);
+  const [selectedIndustry, setSelectedIndustry] = useState('');
+  const [customIndustry, setCustomIndustry] = useState('');
   const [file, setFile] = useState(null);
   const [busy, setBusy] = useState(false);
-  const [demo, setDemo] = useState('');
+
+  const loadIndustries = useCallback(() => {
+    vdmsApi
+      .listIndustries()
+      .then((list) => {
+        if (Array.isArray(list) && list.length > 0) {
+          setIndustries(list);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    loadIndustries();
+  }, [loadIndustries]);
 
   async function handleSubmit(e) {
     e.preventDefault();
     const formElement = e.currentTarget;
+
+    if (selectedIndustry === 'Other' && !customIndustry.trim()) {
+      setNotice({
+        type: 'error',
+        title: 'Enter industry name',
+        message: 'Please specify the industry name when "Other" is selected.',
+      });
+      return;
+    }
 
     if (!demo) {
       setNotice({
@@ -23,6 +51,10 @@ function VisitorForm({ setNotice, onCreated }) {
     }
 
     const body = new FormData(formElement);
+    body.set('industry_type', selectedIndustry);
+    if (selectedIndustry === 'Other') {
+      body.set('custom_industry', customIndustry.trim());
+    }
     if (file) body.set('visiting_card', file);
     body.set('demo_requested', demo === 'yes' ? 'true' : 'false');
 
@@ -35,12 +67,15 @@ function VisitorForm({ setNotice, onCreated }) {
           ? 'Visitor registered · email needs setup'
           : 'Visitor registered successfully',
         message: result.email_error
-          ? 'The visitor record is saved. Email delivery is logged for follow-up—configure SMTP and attachments in the backend .env to enable sending.'
+          ? 'The visitor record is saved. Email delivery is marked for follow-up—configure SMTP in the backend .env to enable sending.'
           : 'The visitor has been added and the brochure email was sent.',
       });
       formElement.reset();
+      setSelectedIndustry('');
+      setCustomIndustry('');
       setFile(null);
       setDemo('');
+      loadIndustries();
       onCreated?.();
     } catch (err) {
       setNotice({
@@ -60,7 +95,6 @@ function VisitorForm({ setNotice, onCreated }) {
           <span className="section-index">01</span>
           <div>
             <h2>Visitor Information</h2>
-            <p>Capture the contact and company details your team needs to follow up.</p>
           </div>
         </div>
         <span className="required-note">
@@ -82,21 +116,60 @@ function VisitorForm({ setNotice, onCreated }) {
         </Field>
 
         <Field label="Phone Number" required>
-          <input name="phone" type="tel" placeholder="+91 98765 43210" required />
+          <input
+            name="phone"
+            type="tel"
+            placeholder="Mobile or landline number"
+            maxLength={20}
+            pattern="\+?[0-9][0-9\s().-]*[0-9]"
+            title="Enter a valid mobile or landline number using digits, spaces, +, parentheses, dots, or hyphens."
+            onInput={(e) => {
+              const value = e.currentTarget.value.trim();
+              const digits = value.replace(/\D/g, '');
+              const validFormat = /^\+?[0-9][0-9\s().-]*[0-9]$/.test(value);
+              e.currentTarget.setCustomValidity(
+                value && (!validFormat || digits.length < 7 || digits.length > 15)
+                  ? 'Enter a valid mobile or landline number with 7 to 15 digits.'
+                  : ''
+              );
+            }}
+            required
+          />
         </Field>
 
         <Field label="Industry Type" required>
-          <select name="industry_type" defaultValue="" required>
+          <select
+            name="industry_type"
+            value={selectedIndustry}
+            onChange={(e) => {
+              setSelectedIndustry(e.target.value);
+              if (e.target.value !== 'Other') setCustomIndustry('');
+            }}
+            required
+          >
             <option value="" disabled>
               Select an industry
             </option>
-            {INDUSTRIES.map((industry) => (
+            {industries.map((industry) => (
               <option key={industry} value={industry}>
                 {industry}
               </option>
             ))}
+            <option value="Other">Other</option>
           </select>
         </Field>
+
+        {selectedIndustry === 'Other' && (
+          <Field label="Specify Industry Name" required>
+            <input
+              name="custom_industry"
+              value={customIndustry}
+              onChange={(e) => setCustomIndustry(e.target.value)}
+              placeholder="e.g. Textiles"
+              required
+            />
+          </Field>
+        )}
 
         <Field label="City" required>
           <input name="industry_city" placeholder="e.g. Bengaluru" required />
@@ -104,6 +177,22 @@ function VisitorForm({ setNotice, onCreated }) {
 
         <Field label="State" required>
           <input name="industry_state" placeholder="e.g. Karnataka" required />
+        </Field>
+
+        <Field label="Priority" required>
+          <select name="priority" defaultValue="Medium" required>
+            <option value="High">High</option>
+            <option value="Medium">Medium</option>
+            <option value="Low">Low</option>
+          </select>
+        </Field>
+
+        <Field label="Interest" required>
+          <select name="interest" defaultValue="Medium" required>
+            <option value="High">High</option>
+            <option value="Medium">Medium</option>
+            <option value="Low">Low</option>
+          </select>
         </Field>
 
         <div className="field full">
@@ -143,7 +232,7 @@ function VisitorForm({ setNotice, onCreated }) {
       </div>
 
       <div className="form-footer">
-        <span>All records are stored in your local MySQL database.</span>
+        <span />
         <button type="submit" className="button primary" disabled={busy}>
           {busy ? 'Saving visitor…' : 'Register Visitor'}
           <Glyph name="arrow" />
@@ -152,53 +241,3 @@ function VisitorForm({ setNotice, onCreated }) {
     </form>
   );
 }
-
-export default function VisitorRegistration({ setNotice, onCreated }) {
-  return (
-    <div className="page-wrap">
-      <div className="breadcrumbs">
-        Workspace <span>/</span> Visitors <span>/</span> <strong>New Registration</strong>
-      </div>
-
-      <PageTitle
-        eyebrow="Visitor Management"
-        title="Register a Visitor"
-        description="Record new visitor details, upload their visiting card, and capture demo interest."
-      />
-
-      <div className="stepper">
-        <div className="step current">
-          <span>1</span>
-          <div>
-            <strong>Visitor Details</strong>
-            <small>Contact &amp; company</small>
-          </div>
-        </div>
-        <div className="step-line" />
-        <div className="step muted">
-          <span>2</span>
-          <div>
-            <strong>Demo Preference</strong>
-            <small>Captured with visitor</small>
-          </div>
-        </div>
-        <div className="step-line" />
-        <div className="step muted">
-          <span>3</span>
-          <div>
-            <strong>Confirmation</strong>
-            <small>Email &amp; follow-up</small>
-          </div>
-        </div>
-      </div>
-
-      <VisitorForm setNotice={setNotice} onCreated={onCreated} />
-
-      <div className="page-foot">
-        <span>P3 · Visitor &amp; Demo Management</span>
-        <small>Local MySQL &amp; Uploads</small>
-      </div>
-    </div>
-  );
-}
-

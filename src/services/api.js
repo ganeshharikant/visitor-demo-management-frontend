@@ -10,6 +10,10 @@ async function request(path, options = {}) {
 }
 
 export const vdmsApi = {
+  listIndustries() {
+    return request('/visitors/industries');
+  },
+
   listVisitors(query = '', industry = '') {
     const params = new URLSearchParams();
     if (query) params.set('q', query);
@@ -24,59 +28,31 @@ export const vdmsApi = {
     });
   },
 
+  updateVisitor(visitorId, formData) {
+    return request(`/visitors/${visitorId}`, {
+      method: 'PUT',
+      body: formData,
+    });
+  },
+
   resendVisitorEmail(visitorId) {
     return request(`/visitors/${visitorId}/send-email`, {
       method: 'POST',
     });
   },
 
-  listCustomers() {
-    return request('/feedback/customers');
+  listFeedbackVisitors() {
+    return request('/feedback/visitors');
   },
 
-  listPresenters() {
-    return request('/feedback/presenters');
-  },
-
-  addPresenter(name) {
-    return request('/feedback/presenters', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name }),
-    });
-  },
-
-  listQuestions() {
-    return request('/feedback/questions');
-  },
-
-  saveQuestions(questions) {
-    return request('/feedback/questions', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(questions),
-    });
-  },
-
-  createFeedback(payload) {
-    return request('/feedback', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-  },
-
-  async uploadFeedbackImage(feedbackId, file) {
+  createFeedback(payload, image) {
     const formData = new FormData();
-    formData.append('file', file);
-    const res = await fetch(`${API_BASE_URL}/feedback/${feedbackId}/images`, {
+    formData.append('payload', JSON.stringify(payload));
+    formData.append('file', image);
+    return request('/feedback', {
       method: 'POST',
       body: formData,
     });
-    if (!res.ok) {
-      throw new Error('Feedback saved, but image upload failed.');
-    }
-    return res.json();
   },
 
   listFeedback() {
