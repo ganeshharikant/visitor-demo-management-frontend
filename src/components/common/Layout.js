@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { NAV_ITEMS } from '../../constants/vdms';
 import { useNotice } from '../../context/NotificationContext';
+import { useAuth } from '../../context/AuthContext';
 
 const ICON_PATHS = {
   menu: ['M4 6h16', 'M4 12h16', 'M4 18h16'],
@@ -33,6 +34,12 @@ const ICON_PATHS = {
     'm12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z',
     'M19 14l1.1 2.9L23 18l-2.9 1.1L19 22l-1.1-2.9L15 18l2.9-1.1z',
   ],
+  profile: [
+    'M20 21a8 8 0 0 0-16 0',
+    'M12 13a5 5 0 1 0 0-10 5 5 0 0 0 0 10',
+  ],
+  logout: ['M10 17l5-5-5-5', 'M15 12H3', 'M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6'],
+  lock: ['M5 11h14v10H5z', 'M8 11V7a4 4 0 1 1 8 0v4'],
 };
 
 export function Glyph({ name, size = 18 }) {
@@ -151,11 +158,37 @@ export function Dialog({ title, onClose, wide = false, children }) {
 
 export function Shell({ children }) {
   const router = useRouter();
+  const { user, ready, logout } = useAuth();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+
+  useEffect(() => {
+    if (!ready) return;
+    if (!user && router.pathname !== '/login') {
+      router.replace(`/login?next=${encodeURIComponent(router.asPath)}`);
+    } else if (user && router.pathname === '/login') {
+      router.replace('/');
+    } else if (user?.role !== 'admin' && router.pathname === '/users') {
+      router.replace('/visitors');
+    }
+  }, [ready, user, router]);
 
   useEffect(() => {
     setDrawerOpen(false);
+    setProfileOpen(false);
   }, [router.pathname]);
+
+  if (router.pathname === '/login') {
+    return <><Head><title>Sign in · Pthree</title><meta name="viewport" content="width=device-width, initial-scale=1" /></Head>{children}</>;
+  }
+
+  if (!ready || !user || (router.pathname === '/users' && user.role !== 'admin')) {
+    return <div className="auth-loading" role="status">Checking your session…</div>;
+  }
+
+  const navigation = user.role === 'admin'
+    ? [...NAV_ITEMS, { href: '/users', label: 'Presenters', icon: 'users' }]
+    : NAV_ITEMS;
 
   return (
     <>
@@ -202,7 +235,7 @@ export function Shell({ children }) {
 
           <div className="nav-label">Navigation</div>
           <nav>
-            {NAV_ITEMS.map((item) => (
+            {navigation.map((item) => (
               <Link
                 key={item.href}
                 href={item.href}
@@ -214,6 +247,34 @@ export function Shell({ children }) {
               </Link>
             ))}
           </nav>
+
+          <div className="sidebar-profile">
+            {profileOpen && (
+              <div className="sidebar-profile-menu" id="sidebar-profile-menu">
+                <button
+                  type="button"
+                  className="profile-logout-button"
+                  onClick={() => {
+                    setProfileOpen(false);
+                    logout();
+                  }}
+                >
+                  <Glyph name="logout" size={16} />
+                  <span>Log out</span>
+                </button>
+              </div>
+            )}
+            <button
+              type="button"
+              className={`sidebar-profile-trigger ${profileOpen ? 'open' : ''}`}
+              aria-expanded={profileOpen}
+              aria-controls="sidebar-profile-menu"
+              aria-label="Open profile menu"
+              onClick={() => setProfileOpen((open) => !open)}
+            >
+              <span className="profile-avatar"><Glyph name="profile" size={19} /></span>
+            </button>
+          </div>
         </aside>
 
         <main className="main-area">

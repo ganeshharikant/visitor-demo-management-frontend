@@ -17,14 +17,6 @@ export const DEFAULT_INDUSTRIES = [
   'Specialty / High Security Printing',
 ];
 
-export const DEFAULT_PRESENTERS = [
-  'Pradyumna',
-  'Prajwal',
-  'Sharath',
-  'Varshini',
-  'Sairenu',
-];
-
 export const DEFAULT_QUESTIONS = [
   {
     id: 1,
@@ -101,7 +93,6 @@ export const DEFAULT_QUESTIONS = [
 ];
 
 export const STORAGE_KEYS = {
-  presenters: 'vdms_presenters',
   questions: 'vdms_questions_v3',
 };
 

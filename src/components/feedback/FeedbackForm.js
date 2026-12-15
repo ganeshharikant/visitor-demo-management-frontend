@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { DEFAULT_PRESENTERS } from '../../constants/vdms';
+import { useAuth } from '../../context/AuthContext';
 import { useNotice } from '../../context/NotificationContext';
 import { vdmsApi } from '../../services/api';
 import ImageField from '../common/ImageField';
@@ -7,9 +7,9 @@ import { Field, Glyph } from '../common/Layout';
 
 export default function FeedbackForm({ questions, onCreated }) {
   const { setNotice } = useNotice();
+  const { user } = useAuth();
   const [visitors, setVisitors] = useState([]);
   const [selected, setSelected] = useState('');
-  const [presenter, setPresenter] = useState('');
   const [image, setImage] = useState(null);
   const [busy, setBusy] = useState(false);
 
@@ -57,7 +57,6 @@ export default function FeedbackForm({ questions, onCreated }) {
     try {
       await vdmsApi.createFeedback({
         visitor_id: Number(selected),
-        presenter_name: presenter,
         demo_status: form.get('demo_status'),
         notes: form.get('notes') || '',
         answers,
@@ -74,7 +73,6 @@ export default function FeedbackForm({ questions, onCreated }) {
       }
       formElement.reset();
       setSelected('');
-      setPresenter('');
       setImage(null);
       onCreated?.();
     } catch (err) {
@@ -120,14 +118,7 @@ export default function FeedbackForm({ questions, onCreated }) {
         </Field>
 
         <Field label="Demo Presenter" required>
-          <select value={presenter} onChange={(e) => setPresenter(e.target.value)} required>
-            <option value="">Select a team member</option>
-            {DEFAULT_PRESENTERS.map((name) => (
-              <option key={name} value={name}>
-                {name}
-              </option>
-            ))}
-          </select>
+          <input readOnly value={user?.name || ''} />
         </Field>
 
         <Field label="Phone Number">
@@ -252,7 +243,7 @@ export default function FeedbackForm({ questions, onCreated }) {
         <button
           type="submit"
           className="button primary"
-          disabled={busy || !selected || !presenter}
+          disabled={busy || !selected}
         >
           {busy ? 'Saving feedback…' : 'Submit Feedback'}
           <Glyph name="arrow" />

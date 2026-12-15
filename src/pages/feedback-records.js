@@ -3,7 +3,6 @@ import Link from 'next/link';
 import { Glyph, PageTitle, StatCard } from '../components/common/Layout';
 import FeedbackDetailModal from '../components/feedback/FeedbackDetailModal';
 import FeedbackTable from '../components/feedback/FeedbackTable';
-import { DEFAULT_PRESENTERS } from '../constants/vdms';
 import { useNotice } from '../context/NotificationContext';
 import { vdmsApi } from '../services/api';
 
@@ -28,7 +27,7 @@ export default function FeedbackRecordsPage() {
   }, [setNotice]);
 
   const presenters = useMemo(() => {
-    const all = new Set([...DEFAULT_PRESENTERS, ...rows.map((r) => r.presenter).filter(Boolean)]);
+    const all = new Set(rows.map((r) => r.presenter).filter(Boolean));
     return Array.from(all).sort();
   }, [rows]);
 
